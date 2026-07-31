@@ -33,17 +33,17 @@ The API starts at `http://localhost:3000`. Verify it with `GET /health`.
 Index a document. Uploading the same `documentId` replaces its previous chunks.
 
 ```bash
-curl -X POST http://localhost:3000/api/documents \
-  -H "Content-Type: application/json" \
-  -d '{"documentId":"onboarding","content":"ContextVault uses pgvector for semantic retrieval.","metadata":{"source":"docs"}}'
+curl -X POST http://localhost:3000/api/documents `
+  -H "Content-Type: application/json" `
+  -d '{"documentId":"architecture_guide","content":"Our high-availability setup uses a primary PostgreSQL instance with synchronous replication to a standby server. Automatic failover is handled using Patroni and Consul to ensure minimal downtime. Additionally, we run nightly automated pg_dump backups stored in encrypted AWS S3 buckets with a 30-day retention policy."}'
 ```
 
 Ask a question:
 
 ```bash
-curl -X POST http://localhost:3000/api/chat \
-  -H "Content-Type: application/json" \
-  -d '{"message":"What does ContextVault use for semantic retrieval?"}'
+curl -X POST http://localhost:3000/api/chat `
+  -H "Content-Type: application/json" `
+  -d '{"message":"How do we handle database backups and failover?"}'
 ```
 
 ## Commands
