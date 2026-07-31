@@ -1,0 +1,30 @@
+{
+  "name": "context-vault",
+  "version": "1.0.0",
+  "description": "ContextVault is a TypeScript RAG API with pgvector retrieval and Redis-backed caching.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch app.ts",
+    "start": "tsx app.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": ["rag", "pgvector", "redis", "gemini", "groq"],
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@google/genai": "^2.13.0",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "groq-sdk": "^1.4.1",
+    "pg": "^8.22.0",
+    "pgvector": "^0.3.0",
+    "redis": "^6.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.1.2",
+    "@types/pg": "^8.20.0",
+    "tsx": "^4.23.1",
+    "typescript": "^7.0.2"
+  }
+}
