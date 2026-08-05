@@ -9,7 +9,14 @@
     "start": "tsx app.ts",
     "typecheck": "tsc --noEmit"
   },
-  "keywords": ["rag", "pgvector", "redis", "gemini", "groq"],
+  "keywords": [
+    "rag",
+    "pgvector",
+    "redis",
+    "gemini",
+    "groq",
+    "zod"
+  ],
   "license": "UNLICENSED",
   "dependencies": {
     "@google/genai": "^2.13.0",
@@ -18,7 +25,8 @@
     "groq-sdk": "^1.4.1",
     "pg": "^8.22.0",
     "pgvector": "^0.3.0",
-    "redis": "^6.1.0"
+    "redis": "^6.1.0",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
