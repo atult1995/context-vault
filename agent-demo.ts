@@ -14,76 +14,94 @@ pool.on("connect", async (client) => {
   await pgvector.registerTypes(client);
 });
 
-// 1. DEFINE OUR TOOLS
-// async function lookupDatabase(query: string): Promise<string> {
-//   console.log(`  🔧 [TOOL EXECUTION] Searching Postgres DB for: "${query}"`);
-//   if (
-//     query.toLowerCase().includes("pool") ||
-//     query.toLowerCase().includes("connection")
-//   ) {
-//     return "Database connection pool max = 20 connections, idle timeout = 10s.";
-//   }
-//   return "No relevant database documentation found.";
-// }
-
-// 1. REAL VECTOR TOOL: Queries PostgreSQL pgvector table
+// 1. HYBRID SEARCH DATABASE TOOL
+// Combines Vector Meaning Search + Full-Text Keyword Search via RRF
 async function lookupDatabase(query: string): Promise<string | {}> {
+  console.log(
+    `\n  🔍 [HYBRID TOOL EXECUTION] Searching Postgres DB for: "${query}"...`,
+  );
+
   try {
     const queryEmbedding = await getEmbedding(query);
     const client = await pool.connect();
 
     try {
-      const result = await client.query(
-        `select content, 1 - (embedding <=> $1) as similarity_score
-      from document_chunks order by embedding <=> $1 limit 2`,
-        [pgvector.toSql(queryEmbedding)],
-      );
+      const hybridQuery = `
+        WITH vector_matches AS (
+          SELECT id, content, ROW_NUMBER() OVER (ORDER BY embedding <=> $1) AS rank
+          FROM document_chunks
+          ORDER BY embedding <=> $1
+          LIMIT 5
+        ),
+        text_matches AS (
+          SELECT id, content, ROW_NUMBER() OVER (ORDER BY ts_rank(to_tsvector('english', content), plainto_tsquery('english', $2)) DESC) AS rank
+          FROM document_chunks
+          WHERE to_tsvector('english', content) @@ plainto_tsquery('english', $2)
+          LIMIT 5
+        )
+        SELECT 
+          COALESCE(v.id, t.id) AS id,
+          COALESCE(v.content, t.content) AS content,
+          (COALESCE(1.0 / (60 + v.rank), 0.0) + COALESCE(1.0 / (60 + t.rank), 0.0)) AS combined_score
+        FROM vector_matches v
+        FULL OUTER JOIN text_matches t ON v.id = t.id
+        ORDER BY combined_score DESC
+        LIMIT 2;
+      `;
+
+      const result = await client.query(hybridQuery, [
+        pgvector.toSql(queryEmbedding),
+        query,
+      ]);
+
       if (result.rows.length === 0) {
-        // return "No relevant documents found in vector store.";
         return {
           status: "not found",
-          message: "No relevant documents found in vector store.",
+          message: "No relevant documents found in database.",
         };
       }
+
       const retrievedContext = result.rows.map((row) => row.content).join("\n");
-      console.log(`  ✅ Retrieved context from DB:\n  "${retrievedContext}"`);
-      //return retrievedContext;
+      console.log(
+        `  ✅ Retrieved context via Hybrid Search:\n  "${retrievedContext}"`,
+      );
+
       return { status: "success", message: retrievedContext };
     } finally {
       client.release();
     }
   } catch (error) {
-    console.error("  ❌ Error searching vector DB:", error);
-    //return "Error querying vector store.";
+    console.error("  ❌ Error executing hybrid search:", error);
     return { status: "error", message: "Database query timed out" };
   }
 }
 
+// 2. CALCULATOR TOOL
 async function calculateMath(expression: string): Promise<{}> {
-  console.log(`  🔧 [TOOL EXECUTION] Running Calculator for: "${expression}"`);
+  console.log(
+    `\n  🧮 [TOOL EXECUTION] Running Calculator for: "${expression}"...`,
+  );
   try {
-    // Basic math evaluator for demo purposes
     const cleanExpr = expression.replace(/[^0-9+\-*/(). ]/g, "");
-    if (!cleanExpr) {
+    if (!cleanExpr.trim()) {
       return { status: "error", message: "Invalid Expression" };
     }
     const result = Function(`'use strict'; return (${cleanExpr})`)();
     console.log(`  ✅ Math Output: ${result}`);
     return { status: "success", message: `Calculation result: ${result}` };
-    //return `Calculation result: ${result}`;
   } catch {
     return { status: "error", message: "Error evaluating math expression." };
-    //return "Error evaluating math expression.";
   }
 }
 
+// 3. TOOLS SCHEMA DEFINITION
 const toolsDefinition = [
   {
     type: "function" as const,
     function: {
       name: "lookupDatabase",
       description:
-        "Search system documentation for database settings, pool limits, and connection timeouts.",
+        "Search system documentation using Hybrid Search (Keywords + Meaning) for database settings, pool limits, error codes, and connection timeouts.",
       parameters: {
         type: "object",
         properties: {
@@ -113,7 +131,7 @@ const toolsDefinition = [
   },
 ];
 
-// 2. AGENT ORCHESTRATION LOOP
+// 4. AGENT ORCHESTRATION LOOP
 async function runAgent(userPrompt: string) {
   console.log(`\n==================================================`);
   console.log(`💬 User Prompt: "${userPrompt}"\n`);
@@ -139,14 +157,13 @@ async function runAgent(userPrompt: string) {
       messages: messages,
       tools: toolsDefinition,
       tool_choice: "auto",
-      parallel_tool_calls: false, // Prevents model from returning invalid multi-tool syntax
+      parallel_tool_calls: false,
       temperature: 0.1,
     });
 
     const responseMessage = response?.choices[0]?.message;
     messages.push(responseMessage);
 
-    // Check if tool execution was requested
     if (responseMessage?.tool_calls && responseMessage.tool_calls.length > 0) {
       for (const toolCall of responseMessage.tool_calls) {
         const functionName = toolCall.function.name;
@@ -160,7 +177,6 @@ async function runAgent(userPrompt: string) {
           toolOutput = await calculateMath(functionArgs.expression);
         }
 
-        // Return tool output to model history
         messages.push({
           role: "tool",
           tool_call_id: toolCall.id,
@@ -171,7 +187,6 @@ async function runAgent(userPrompt: string) {
         });
       }
     } else {
-      // Final response produced
       console.log(`\n💡 Agent Final Response:\n${responseMessage?.content}\n`);
       hasResolved = true;
       break;
@@ -180,13 +195,14 @@ async function runAgent(userPrompt: string) {
 
   if (!hasResolved) {
     console.log(
-      "I could not resolve your query within the allowed execution steps.",
+      "\n⚠️ I could not resolve your query within the allowed execution steps.",
     );
   }
+
   await pool.end();
 }
 
-// 3. RUN DEMO
+// 5. RUN DEMO
 runAgent(
   "Check our DB connection pool limit, and calculate how many connections each of our 4 worker threads will get if split evenly.",
 );
