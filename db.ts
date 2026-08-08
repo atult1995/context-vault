@@ -3,10 +3,14 @@ import { Pool } from "pg";
 import pgvector from "pgvector/pg";
 
 export const pool = new Pool({
-  connectionString: process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/postgres",
+  connectionString:
+    process.env.DATABASE_URL ??
+    "postgresql://postgres:postgres@localhost:5432/postgres",
 });
 
-pool.on("connect", (client) => {
+pool.on("connect", async (client) => {
+  // Ensure extension exists before registering types
+  await client.query("CREATE EXTENSION IF NOT EXISTS vector;");
   void pgvector.registerTypes(client);
 });
 
@@ -26,11 +30,21 @@ export async function initDB(): Promise<void> {
       )
     `);
     // These statements make databases created by the earlier tutorial version compatible.
-    await client.query("ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS chunk_index INTEGER NOT NULL DEFAULT 0");
-    await client.query("ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()");
-    await client.query("ALTER TABLE document_chunks ALTER COLUMN metadata SET DEFAULT '{}'::jsonb");
-    await client.query("UPDATE document_chunks SET metadata = '{}'::jsonb WHERE metadata IS NULL");
-    await client.query("ALTER TABLE document_chunks ALTER COLUMN metadata SET NOT NULL");
+    await client.query(
+      "ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS chunk_index INTEGER NOT NULL DEFAULT 0",
+    );
+    await client.query(
+      "ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()",
+    );
+    await client.query(
+      "ALTER TABLE document_chunks ALTER COLUMN metadata SET DEFAULT '{}'::jsonb",
+    );
+    await client.query(
+      "UPDATE document_chunks SET metadata = '{}'::jsonb WHERE metadata IS NULL",
+    );
+    await client.query(
+      "ALTER TABLE document_chunks ALTER COLUMN metadata SET NOT NULL",
+    );
     await client.query(`
       CREATE UNIQUE INDEX IF NOT EXISTS document_chunks_document_chunk_idx
       ON document_chunks (document_id, chunk_index)
