@@ -45,13 +45,24 @@ export async function initDB(): Promise<void> {
     await client.query(
       "ALTER TABLE document_chunks ALTER COLUMN metadata SET NOT NULL",
     );
+    // 4. Create Production Indexes
+    console.log("\n4️⃣ Creating high-performance indexes...");
+
+    // Vector HNSW Index
+    console.log("   ⚡ Building HNSW index on 'embedding' column...");
     await client.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS document_chunks_document_chunk_idx
-      ON document_chunks (document_id, chunk_index)
+      CREATE INDEX IF NOT EXISTS document_chunks_embedding_hnsw_idx 
+      ON document_chunks 
+      USING hnsw (embedding vector_cosine_ops) 
+      WITH (m = 16, ef_construction = 64);
     `);
+
+    // Full-Text Search GIN Index
+    console.log("   ⚡ Building GIN index on 'to_tsvector(content)'...");
     await client.query(`
-      CREATE INDEX IF NOT EXISTS document_chunks_embedding_idx
-      ON document_chunks USING hnsw (embedding vector_cosine_ops)
+      CREATE INDEX IF NOT EXISTS document_chunks_fts_idx 
+      ON document_chunks 
+      USING gin (to_tsvector('english', content));
     `);
     console.log("Postgres schema initialized.");
   } finally {
